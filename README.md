@@ -3,11 +3,11 @@
 Offline-first Flutter contacts manager built with Riverpod, Drift, Dio, and
 go_router.
 
-## Phase 2
+## Phase 3
 
-The current phase implements the contacts list, pagination, pull-to-refresh,
-search, and list states. API responses are merged into Drift before the UI
-updates.
+The current phase implements contact detail, create/edit forms, inline
+validation, confirmation delete, and navigation. Writes remain local-first and
+are queued by the repository for later sync.
 
 ### Run
 
@@ -21,14 +21,11 @@ Use Flutter stable 3.47 or newer and Dart 3.13 or newer.
 
 ### Behavior
 
-- The list subscribes to Drift and never reads API data directly.
-- Initial loading, loaded, empty, offline, and error states are supported.
-- Pagination loads 20 contacts at a time and stops when the API reports no more.
-- Pull-to-refresh resets pagination and preserves pending local changes.
-- Search waits 350 ms, filters the local Drift stream while offline, and
-  searches the API while online.
-- Stale search requests are ignored.
-- Missing names, emails, phones, and avatars use visible fallbacks.
+- Detail reads the contact from the Drift stream.
+- Create/edit validates first name, email, and phone inline.
+- Save is guarded against double-taps.
+- Delete requires confirmation and is hidden immediately by the Drift stream.
+- go_router provides list, detail, create, and edit routes.
 
 ### Validation
 
@@ -37,5 +34,5 @@ flutter analyze
 flutter test
 ```
 
-The Phase 2 controller tests cover debounce/stale-request handling and offline
-local filtering.
+The Phase 3 controller tests cover inline validation, edit delegation, and
+double-tap Save protection.

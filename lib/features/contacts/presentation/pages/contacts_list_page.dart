@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../controllers/contacts_list_controller.dart';
 import '../widgets/contact_tile.dart';
@@ -13,7 +14,16 @@ class ContactsListPage extends ConsumerWidget {
     final notifier = ref.read(contactsListProvider.notifier);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Contacts')),
+      appBar: AppBar(
+        title: const Text('Contacts'),
+        actions: [
+          IconButton(
+            tooltip: 'Create contact',
+            onPressed: () => context.push('/contacts/new'),
+            icon: const Icon(Icons.add),
+          ),
+        ],
+      ),
       body: Column(
         children: [
           Padding(
@@ -95,7 +105,11 @@ class ContactsListPage extends ConsumerWidget {
                     child: Center(child: CircularProgressIndicator()),
                   );
                 }
-                return ContactTile(contact: state.contacts[index]);
+                final contact = state.contacts[index];
+                return ContactTile(
+                  contact: contact,
+                  onTap: () => context.push('/contacts/${contact.localId}'),
+                );
               },
             ),
           ),
