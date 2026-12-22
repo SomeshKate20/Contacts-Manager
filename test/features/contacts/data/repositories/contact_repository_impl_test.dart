@@ -1,0 +1,122 @@
+import 'package:contacts_manager/features/contacts/data/database/app_database.dart'
+    hide Contact, OutboxEntry;
+import 'package:contacts_manager/features/contacts/data/datasources/contact_local_data_source.dart';
+import 'package:contacts_manager/features/contacts/data/datasources/contact_remote_data_source.dart';
+import 'package:contacts_manager/features/contacts/data/models/contact_dto.dart';
+import 'package:contacts_manager/features/contacts/data/repositories/contact_repository_impl.dart';
+import 'package:contacts_manager/features/contacts/domain/entities/contact.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:uuid/uuid.dart';
+
+class MockContactRemoteDataSource extends Mock
+    implements ContactRemoteDataSource {}
+
+void main() {
+  late AppDatabase database;
+  late DriftContactLocalDataSource local;
+  late MockContactRemoteDataSource remote;
+  late ContactRepositoryImpl repository;
+
+  setUp(() {
+    database = AppDatabase(NativeDatabase.memory());
+    local = DriftContactLocalDataSource(database);
+    remote = MockContactRemoteDataSource();
+    repository = ContactRepositoryImpl(
+      remote: remote,
+      local: local,
+      uuid: const Uuid(),
+    );
+  });
+
+  tearDown(() async {
+    await database.close();
+  });
+
+  test('refresh writes API results to drift', () async {
+    when(() => remote.getUsers(limit: 20, skip: 0)).thenAnswer(
+      (_) async => const [
+        ContactDto(
+          id: 7,
+          firstName: 'Ada',
+          lastName: 'Lovelace',
+          email: 'ada@example.com',
+          phone: '+1',
+          avatar: null,
+        ),
+      ],
+    );
+
+    await repository.refreshPage(limit: 20, skip: 0);
+
+    final contact = await local.getContactByServerId(7);
+    expect(contact, isNotNull);
+    expect(contact!.fullName, 'Ada Lovelace');
+    expect(contact.syncStatus, ContactSyncStatus.synced);
+  });
+
+  test('refresh preserves a pending local edit', () async {
+    final now = DateTime.utc(2026);
+    final pending = Contact(
+      localId: 'local-pending',
+      serverId: 7,
+      firstName: 'Local',
+      lastName: 'Edit',
+      email: 'local@example.com',
+      phone: '+2',
+      avatar: null,
+      syncStatus: ContactSyncStatus.pending,
+      isDeleted: false,
+      updatedAt: now,
+    );
+    final outbox = OutboxEntry(
+      id: 'outbox-pending',
+      contactLocalId: pending.localId,
+      operation: OutboxOperation.update,
+      payload: '{}',
+      attempts: 0,
+      nextAttemptAt: now,
+      lastError: null,
+    );
+    await local.writeContactChange(pending, outbox);
+    when(() => remote.getUsers(limit: 20, skip: 0)).thenAnswer(
+      (_) async => const [
+        ContactDto(
+          id: 7,
+          firstName: 'Server',
+          lastName: 'Value',
+          email: 'server@example.com',
+          phone: '+3',
+          avatar: null,
+        ),
+      ],
+    );
+
+    await repository.refreshPage(limit: 20, skip: 0);
+
+    final contact = await local.getContactByServerId(7);
+    expect(contact!.fullName, 'Local Edit');
+    expect(contact.email, 'local@example.com');
+  });
+
+  test('create writes contact and outbox entry in one transaction', () async {
+    final localId = await repository.createContact(
+      const ContactDraft(
+        firstName: 'Grace',
+        lastName: 'Hopper',
+        email: 'grace@example.com',
+        phone: '+4',
+        avatar: null,
+      ),
+    );
+
+    final contact = await local.getContact(localId);
+    final entries = await local.getOutboxEntries();
+    expect(contact, isNotNull);
+    expect(contact!.syncStatus, ContactSyncStatus.pending);
+    expect(entries, hasLength(1));
+    expect(entries.single.contactLocalId, localId);
+    expect(entries.single.operation, OutboxOperation.create);
+  });
+}
