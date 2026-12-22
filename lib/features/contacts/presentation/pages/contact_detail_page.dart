@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../domain/entities/contact.dart';
 import '../providers/contact_providers.dart';
+import '../widgets/contact_tile.dart';
 
 class ContactDetailPage extends ConsumerWidget {
   const ContactDetailPage({required this.localId, super.key});
@@ -54,13 +55,7 @@ class _ContactDetails extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
-        CircleAvatar(
-          radius: 52,
-          backgroundImage: contact.avatar == null
-              ? null
-              : NetworkImage(contact.avatar!),
-          child: contact.avatar == null ? Text(initial) : null,
-        ),
+        ContactAvatar(avatar: contact.avatar, initial: initial, radius: 52),
         const SizedBox(height: 20),
         Text(
           name,

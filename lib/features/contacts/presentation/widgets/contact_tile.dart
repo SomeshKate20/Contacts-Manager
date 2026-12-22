@@ -13,17 +13,15 @@ class ContactTile extends StatelessWidget {
     final name = contact.fullName.isEmpty ? 'No name' : contact.fullName;
     final email = contact.email.isEmpty ? 'No email' : contact.email;
     final phone = contact.phone.isEmpty ? 'No phone' : contact.phone;
-    final initial = name.isEmpty ? '?' : name.characters.first.toUpperCase();
+    final initial = name.characters.first.toUpperCase();
 
     return ListTile(
       onTap: onTap,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      leading: CircleAvatar(
+      leading: ContactAvatar(
+        avatar: contact.avatar,
+        initial: initial,
         radius: 24,
-        backgroundImage: contact.avatar == null
-            ? null
-            : NetworkImage(contact.avatar!),
-        child: contact.avatar == null ? Text(initial) : null,
       ),
       title: Text(name, maxLines: 2, overflow: TextOverflow.ellipsis),
       subtitle: Text(
@@ -32,6 +30,35 @@ class ContactTile extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
       ),
       isThreeLine: true,
+    );
+  }
+}
+
+class ContactAvatar extends StatelessWidget {
+  const ContactAvatar({
+    required this.avatar,
+    required this.initial,
+    required this.radius,
+    super.key,
+  });
+
+  final String? avatar;
+  final String initial;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return CircleAvatar(
+      radius: radius,
+      child: avatar == null
+          ? Text(initial)
+          : Image.network(
+              avatar!,
+              fit: BoxFit.cover,
+              width: radius * 2,
+              height: radius * 2,
+              errorBuilder: (_, _, _) => Text(initial),
+            ),
     );
   }
 }
