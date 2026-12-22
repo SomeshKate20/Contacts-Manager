@@ -36,16 +36,21 @@ void main() {
 
   test('refresh writes API results to drift', () async {
     when(() => remote.getUsers(limit: 20, skip: 0)).thenAnswer(
-      (_) async => const [
-        ContactDto(
-          id: 7,
-          firstName: 'Ada',
-          lastName: 'Lovelace',
-          email: 'ada@example.com',
-          phone: '+1',
-          avatar: null,
-        ),
-      ],
+      (_) async => const UsersResponseDto(
+        users: [
+          ContactDto(
+            id: 7,
+            firstName: 'Ada',
+            lastName: 'Lovelace',
+            email: 'ada@example.com',
+            phone: '+1',
+            avatar: null,
+          ),
+        ],
+        total: 1,
+        skip: 0,
+        limit: 20,
+      ),
     );
 
     await repository.refreshPage(limit: 20, skip: 0);
@@ -81,16 +86,21 @@ void main() {
     );
     await local.writeContactChange(pending, outbox);
     when(() => remote.getUsers(limit: 20, skip: 0)).thenAnswer(
-      (_) async => const [
-        ContactDto(
-          id: 7,
-          firstName: 'Server',
-          lastName: 'Value',
-          email: 'server@example.com',
-          phone: '+3',
-          avatar: null,
-        ),
-      ],
+      (_) async => const UsersResponseDto(
+        users: [
+          ContactDto(
+            id: 7,
+            firstName: 'Server',
+            lastName: 'Value',
+            email: 'server@example.com',
+            phone: '+3',
+            avatar: null,
+          ),
+        ],
+        total: 1,
+        skip: 0,
+        limit: 20,
+      ),
     );
 
     await repository.refreshPage(limit: 20, skip: 0);

@@ -29,8 +29,22 @@ class ContactRepositoryImpl implements ContactRepository {
   Stream<Contact?> watchContact(String localId) => _local.watchContact(localId);
 
   @override
-  Future<void> refreshPage({required int limit, required int skip}) async {
-    final dtos = await _remote.getUsers(limit: limit, skip: skip);
+  Future<bool> refreshPage({required int limit, required int skip}) async {
+    final response = await _remote.getUsers(limit: limit, skip: skip);
+    final now = DateTime.now().toUtc();
+    final contacts = response.users
+        .map(
+          (dto) =>
+              _mapper.fromDto(dto: dto, localId: _uuid.v4(), updatedAt: now),
+        )
+        .toList(growable: false);
+    await _local.mergeServerContacts(contacts);
+    return skip + response.users.length < response.total;
+  }
+
+  @override
+  Future<void> searchContacts(String query) async {
+    final dtos = await _remote.searchUsers(query);
     final now = DateTime.now().toUtc();
     final contacts = dtos
         .map(

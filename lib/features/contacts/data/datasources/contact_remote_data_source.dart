@@ -2,7 +2,9 @@ import '../../../../core/network/dio_client.dart';
 import '../models/contact_dto.dart';
 
 abstract class ContactRemoteDataSource {
-  Future<List<ContactDto>> getUsers({required int limit, required int skip});
+  Future<UsersResponseDto> getUsers({required int limit, required int skip});
+
+  Future<List<ContactDto>> searchUsers(String query);
 
   Future<ContactDto> getUser(int id);
 
@@ -19,13 +21,23 @@ class DioContactRemoteDataSource implements ContactRemoteDataSource {
   final DioClient _client;
 
   @override
-  Future<List<ContactDto>> getUsers({
+  Future<UsersResponseDto> getUsers({
     required int limit,
     required int skip,
   }) async {
     final response = await _client.getJson(
       '/users',
       queryParameters: {'limit': limit, 'skip': skip},
+    );
+    final decoded = _asMap(response);
+    return UsersResponseDto.fromJson(decoded);
+  }
+
+  @override
+  Future<List<ContactDto>> searchUsers(String query) async {
+    final response = await _client.getJson(
+      '/users/search',
+      queryParameters: {'q': query},
     );
     final decoded = _asMap(response);
     return UsersResponseDto.fromJson(decoded).users;

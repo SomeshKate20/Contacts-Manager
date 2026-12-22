@@ -5,7 +5,9 @@ abstract class ContactRepository {
 
   Stream<Contact?> watchContact(String localId);
 
-  Future<void> refreshPage({required int limit, required int skip});
+  Future<bool> refreshPage({required int limit, required int skip});
+
+  Future<void> searchContacts(String query);
 
   Future<void> fetchContact(int serverId);
 
