@@ -29,6 +29,9 @@ class ContactsListPage extends ConsumerWidget {
             ),
           ),
           if (state.isOffline) const _OfflineBanner(),
+          if (state.errorMessage != null &&
+              state.status == ContactsListStatus.loaded)
+            _ErrorBanner(message: state.errorMessage!, onRetry: notifier.retry),
           Expanded(child: _buildBody(context, ref, state, notifier)),
         ],
       ),
@@ -98,6 +101,22 @@ class ContactsListPage extends ConsumerWidget {
           ),
         );
     }
+  }
+}
+
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner({required this.message, required this.onRetry});
+
+  final String message;
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialBanner(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      content: Text(message),
+      actions: [TextButton(onPressed: onRetry, child: const Text('Retry'))],
+    );
   }
 }
 
