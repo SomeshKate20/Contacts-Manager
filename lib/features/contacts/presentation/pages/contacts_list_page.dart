@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../data/sync/sync_engine.dart';
 import '../controllers/contacts_list_controller.dart';
+import '../providers/contact_providers.dart';
 import '../widgets/contact_tile.dart';
 
 class ContactsListPage extends ConsumerWidget {
@@ -12,6 +14,7 @@ class ContactsListPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(contactsListProvider);
     final notifier = ref.read(contactsListProvider.notifier);
+    final syncStatus = ref.watch(syncStatusProvider);
 
     return Scaffold(
       appBar: AppBar(
@@ -42,6 +45,15 @@ class ContactsListPage extends ConsumerWidget {
           if (state.errorMessage != null &&
               state.status == ContactsListStatus.loaded)
             _ErrorBanner(message: state.errorMessage!, onRetry: notifier.retry),
+          syncStatus.when(
+            data: (status) => status == SyncStatus.failed
+                ? _SyncFailureBanner(
+                    onRetry: () => ref.read(syncEngineProvider).retryFailed(),
+                  )
+                : const SizedBox.shrink(),
+            loading: () => const SizedBox.shrink(),
+            error: (_, _) => const SizedBox.shrink(),
+          ),
           Expanded(child: _buildBody(context, ref, state, notifier)),
         ],
       ),
@@ -115,6 +127,23 @@ class ContactsListPage extends ConsumerWidget {
           ),
         );
     }
+  }
+}
+
+class _SyncFailureBanner extends StatelessWidget {
+  const _SyncFailureBanner({required this.onRetry});
+
+  final Future<void> Function() onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialBanner(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      content: const Text('Some changes could not sync'),
+      actions: [
+        TextButton(onPressed: onRetry, child: const Text('Retry sync')),
+      ],
+    );
   }
 }
 

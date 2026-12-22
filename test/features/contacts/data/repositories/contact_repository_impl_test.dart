@@ -129,4 +129,51 @@ void main() {
     expect(entries.single.contactLocalId, localId);
     expect(entries.single.operation, OutboxOperation.create);
   });
+
+  test('edit while create is queued keeps a single create payload', () async {
+    final localId = await repository.createContact(
+      const ContactDraft(
+        firstName: 'Ada',
+        lastName: 'Lovelace',
+        email: 'ada@example.com',
+        phone: '+1',
+        avatar: null,
+      ),
+    );
+
+    await repository.updateContact(
+      localId,
+      const ContactDraft(
+        firstName: 'Grace',
+        lastName: 'Hopper',
+        email: 'grace@example.com',
+        phone: '+2',
+        avatar: null,
+      ),
+    );
+
+    final entries = await local.getOutboxEntries();
+    final contact = await local.getContact(localId);
+    expect(entries, hasLength(1));
+    expect(entries.single.operation, OutboxOperation.create);
+    expect(entries.single.payload, contains('"firstName":"Grace"'));
+    expect(contact!.fullName, 'Grace Hopper');
+  });
+
+  test('delete while create is queued removes contact and outbox', () async {
+    final localId = await repository.createContact(
+      const ContactDraft(
+        firstName: 'Ada',
+        lastName: 'Lovelace',
+        email: 'ada@example.com',
+        phone: '+1',
+        avatar: null,
+      ),
+    );
+
+    await repository.deleteContact(localId);
+
+    expect(await local.getContact(localId), isNull);
+    expect(await local.getOutboxEntries(), isEmpty);
+  });
 }

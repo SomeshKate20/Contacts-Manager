@@ -29,6 +29,21 @@ class Contact {
 
   String get fullName => '$firstName $lastName'.trim();
 
+  factory Contact.fromJson(Map<String, dynamic> json) {
+    return Contact(
+      localId: json['localId'] as String,
+      serverId: json['serverId'] as int?,
+      firstName: json['firstName'] as String,
+      lastName: json['lastName'] as String,
+      email: json['email'] as String,
+      phone: json['phone'] as String,
+      avatar: json['avatar'] as String?,
+      syncStatus: ContactSyncStatus.values.byName(json['syncStatus'] as String),
+      isDeleted: json['isDeleted'] as bool,
+      updatedAt: DateTime.parse(json['updatedAt'] as String),
+    );
+  }
+
   Contact copyWith({
     int? serverId,
     String? firstName,
@@ -131,6 +146,26 @@ class OutboxEntry {
   final int attempts;
   final DateTime nextAttemptAt;
   final String? lastError;
+
+  OutboxEntry copyWith({
+    String? id,
+    String? contactLocalId,
+    OutboxOperation? operation,
+    String? payload,
+    int? attempts,
+    DateTime? nextAttemptAt,
+    Object? lastError = _unset,
+  }) {
+    return OutboxEntry(
+      id: id ?? this.id,
+      contactLocalId: contactLocalId ?? this.contactLocalId,
+      operation: operation ?? this.operation,
+      payload: payload ?? this.payload,
+      attempts: attempts ?? this.attempts,
+      nextAttemptAt: nextAttemptAt ?? this.nextAttemptAt,
+      lastError: lastError == _unset ? this.lastError : lastError as String?,
+    );
+  }
 }
 
 const _unset = Object();

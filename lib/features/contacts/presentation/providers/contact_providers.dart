@@ -7,6 +7,7 @@ import '../../data/database/app_database.dart' hide Contact, OutboxEntry;
 import '../../data/datasources/contact_local_data_source.dart';
 import '../../data/datasources/contact_remote_data_source.dart';
 import '../../data/repositories/contact_repository_impl.dart';
+import '../../data/sync/sync_engine.dart';
 import '../../domain/repositories/contact_repository.dart';
 import '../../domain/entities/contact.dart';
 import '../../domain/usecases/create_contact_use_case.dart';
@@ -77,4 +78,19 @@ final updateContactUseCaseProvider = Provider<UpdateContactUseCase>(
 
 final deleteContactUseCaseProvider = Provider<DeleteContactUseCase>(
   (ref) => DeleteContactUseCase(ref.watch(contactRepositoryProvider)),
+);
+
+final syncEngineProvider = Provider<SyncEngine>((ref) {
+  final engine = SyncEngine(
+    local: ref.watch(contactLocalDataSourceProvider),
+    remote: ref.watch(contactRemoteDataSourceProvider),
+    connectivity: ref.watch(connectivityProvider),
+  );
+  engine.start();
+  ref.onDispose(engine.dispose);
+  return engine;
+});
+
+final syncStatusProvider = StreamProvider<SyncStatus>(
+  (ref) => ref.watch(syncEngineProvider).statusStream,
 );
