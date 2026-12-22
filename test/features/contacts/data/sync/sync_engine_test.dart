@@ -11,6 +11,7 @@ import 'package:contacts_manager/features/contacts/data/models/contact_dto.dart'
 import 'package:contacts_manager/features/contacts/data/repositories/contact_repository_impl.dart';
 import 'package:contacts_manager/features/contacts/data/sync/sync_engine.dart';
 import 'package:contacts_manager/features/contacts/domain/entities/contact.dart';
+import 'package:drift/drift.dart' hide isNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
@@ -159,6 +160,101 @@ void main() {
     expect(entry.attempts, 0);
   });
 
+  test('connection failure pauses without consuming retries', () async {
+    final now = DateTime.utc(2026);
+    engine = SyncEngine(
+      local: local,
+      remote: remote,
+      connectivity: connectivity,
+      now: () => now,
+    );
+    final contact = Contact(
+      localId: 'local-id',
+      serverId: 7,
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      email: 'ada@example.com',
+      phone: '+1',
+      avatar: null,
+      syncStatus: ContactSyncStatus.pending,
+      isDeleted: false,
+      updatedAt: now,
+    );
+    await local.writeContactChange(
+      contact,
+      OutboxEntry(
+        id: 'entry-id',
+        contactLocalId: contact.localId,
+        operation: OutboxOperation.update,
+        payload: jsonEncode(contact.toJson()),
+        attempts: 0,
+        nextAttemptAt: now,
+        lastError: null,
+      ),
+    );
+    when(() => remote.updateUser(any(), any())).thenThrow(
+      const ApiException(
+        kind: ApiErrorKind.network,
+        message: 'Connection lost',
+      ),
+    );
+
+    final statusExpectation = expectLater(
+      engine.statusStream,
+      emitsInOrder([SyncStatus.running, SyncStatus.paused]),
+    );
+    await engine.sync();
+    await statusExpectation;
+
+    final entry = (await local.getOutboxEntries()).single;
+    expect(entry.attempts, 0);
+    expect(
+      (await local.getContact(contact.localId))!.syncStatus,
+      ContactSyncStatus.pending,
+    );
+  });
+
+  test('delete 404 is treated as already removed', () async {
+    final now = DateTime.utc(2026);
+    final contact = Contact(
+      localId: 'local-id',
+      serverId: 7,
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      email: 'ada@example.com',
+      phone: '+1',
+      avatar: null,
+      syncStatus: ContactSyncStatus.pending,
+      isDeleted: true,
+      updatedAt: now,
+    );
+    await local.writeContactChange(
+      contact,
+      OutboxEntry(
+        id: 'entry-id',
+        contactLocalId: contact.localId,
+        operation: OutboxOperation.delete,
+        payload: jsonEncode(contact.toJson()),
+        attempts: 0,
+        nextAttemptAt: now,
+        lastError: null,
+      ),
+    );
+    when(() => remote.deleteUser(7)).thenThrow(
+      const ApiException(
+        kind: ApiErrorKind.notFound,
+        message: 'Already removed',
+        statusCode: 404,
+      ),
+    );
+
+    await engine.sync();
+
+    verify(() => remote.deleteUser(7)).called(1);
+    expect(await local.getContact(contact.localId), isNull);
+    expect(await local.getOutboxEntries(), isEmpty);
+  });
+
   test('first failure applies a two second backoff', () async {
     final now = DateTime.utc(2026);
     engine = SyncEngine(
@@ -251,6 +347,54 @@ void main() {
     expect(
       (await local.getContact(contact.localId))!.syncStatus,
       ContactSyncStatus.failed,
+    );
+  });
+
+  test('manual retry resets failed entry and retries', () async {
+    final now = DateTime.now().toUtc();
+    engine = SyncEngine(
+      local: local,
+      remote: remote,
+      connectivity: connectivity,
+      now: () => DateTime.now().toUtc(),
+    );
+    final contact = Contact(
+      localId: 'local-id',
+      serverId: 7,
+      firstName: 'Ada',
+      lastName: 'Lovelace',
+      email: 'ada@example.com',
+      phone: '+1',
+      avatar: null,
+      syncStatus: ContactSyncStatus.pending,
+      isDeleted: false,
+      updatedAt: now,
+    );
+    await local.writeContactChange(
+      contact,
+      OutboxEntry(
+        id: 'entry-id',
+        contactLocalId: contact.localId,
+        operation: OutboxOperation.update,
+        payload: jsonEncode(contact.toJson()),
+        attempts: 5,
+        nextAttemptAt: now,
+        lastError: 'Server error',
+      ),
+    );
+    await (database.update(database.contacts)
+          ..where((row) => row.localId.equals(contact.localId)))
+        .write(const ContactsCompanion(syncStatus: Value('failed')));
+    when(() => remote.updateUser(any(), any()))
+        .thenAnswer((_) async => const ContactDto(id: 7));
+
+    await engine.retryFailed();
+
+    verify(() => remote.updateUser(any(), any())).called(1);
+    expect(await local.getOutboxEntries(), isEmpty);
+    expect(
+      (await local.getContact(contact.localId))!.syncStatus,
+      ContactSyncStatus.synced,
     );
   });
 }

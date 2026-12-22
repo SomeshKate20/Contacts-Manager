@@ -1,3 +1,4 @@
+import 'package:contacts_manager/core/network/dio_client.dart';
 import 'package:contacts_manager/features/contacts/data/database/app_database.dart'
     hide Contact, OutboxEntry;
 import 'package:contacts_manager/features/contacts/data/datasources/contact_local_data_source.dart';
@@ -175,5 +176,91 @@ void main() {
 
     expect(await local.getContact(localId), isNull);
     expect(await local.getOutboxEntries(), isEmpty);
+  });
+
+  test('failed refresh leaves existing local contacts unchanged', () async {
+    final now = DateTime.utc(2026);
+    final existing = Contact(
+      localId: 'local-existing',
+      serverId: 7,
+      firstName: 'Local',
+      lastName: 'Value',
+      email: 'local@example.com',
+      phone: '+1',
+      avatar: null,
+      syncStatus: ContactSyncStatus.synced,
+      isDeleted: false,
+      updatedAt: now,
+    );
+    await local.writeContactChange(
+      existing,
+      OutboxEntry(
+        id: 'outbox-existing',
+        contactLocalId: existing.localId,
+        operation: OutboxOperation.update,
+        payload: '{}',
+        attempts: 0,
+        nextAttemptAt: now,
+        lastError: null,
+      ),
+    );
+    when(() => remote.getUsers(limit: 20, skip: 0)).thenThrow(
+      const ApiException(kind: ApiErrorKind.network, message: 'Offline'),
+    );
+
+    await expectLater(
+      repository.refreshPage(limit: 20, skip: 0),
+      throwsA(isA<ApiException>()),
+    );
+
+    final preserved = await local.getContact(existing.localId);
+    expect(preserved!.localId, existing.localId);
+    expect(preserved.fullName, existing.fullName);
+    expect(preserved.email, existing.email);
+  });
+
+  test('failed search propagates without altering local contacts', () async {
+    final now = DateTime.utc(2026);
+    final existing = Contact(
+      localId: 'local-existing',
+      serverId: 7,
+      firstName: 'Local',
+      lastName: 'Value',
+      email: 'local@example.com',
+      phone: '+1',
+      avatar: null,
+      syncStatus: ContactSyncStatus.synced,
+      isDeleted: false,
+      updatedAt: now,
+    );
+    await local.writeContactChange(
+      existing,
+      OutboxEntry(
+        id: 'outbox-existing',
+        contactLocalId: existing.localId,
+        operation: OutboxOperation.update,
+        payload: '{}',
+        attempts: 0,
+        nextAttemptAt: now,
+        lastError: null,
+      ),
+    );
+    when(() => remote.searchUsers('Ada')).thenThrow(
+      const ApiException(
+        kind: ApiErrorKind.server,
+        message: 'Server error',
+        statusCode: 500,
+      ),
+    );
+
+    await expectLater(
+      repository.searchContacts('Ada'),
+      throwsA(isA<ApiException>()),
+    );
+
+    final preserved = await local.getContact(existing.localId);
+    expect(preserved!.localId, existing.localId);
+    expect(preserved.fullName, existing.fullName);
+    expect(preserved.email, existing.email);
   });
 }
